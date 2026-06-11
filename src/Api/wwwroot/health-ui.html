@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Health Checks — Monitoring Dashboard</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; padding: 2rem; }
+    h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 0.25rem; color: #f8fafc; }
+    .subtitle { color: #94a3b8; font-size: 0.875rem; margin-bottom: 2rem; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 1.5rem; margin-bottom: 1rem; display: flex; align-items: center; gap: 1rem; }
+    .dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
+    .dot.healthy   { background: #22c55e; box-shadow: 0 0 8px #22c55e88; }
+    .dot.unhealthy { background: #ef4444; box-shadow: 0 0 8px #ef444488; }
+    .dot.loading   { background: #f59e0b; animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+    .label { font-weight: 600; font-size: 1rem; }
+    .detail { font-size: 0.8rem; color: #64748b; margin-top: 0.2rem; }
+    .status-badge { margin-left: auto; padding: 0.3rem 0.8rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+    .badge-healthy   { background: #14532d; color: #4ade80; }
+    .badge-unhealthy { background: #450a0a; color: #f87171; }
+    .badge-loading   { background: #451a03; color: #fbbf24; }
+    .last-checked { text-align: right; color: #475569; font-size: 0.75rem; margin-top: 1.5rem; }
+    .refresh-btn { background: #3b82f6; color: white; border: none; padding: 0.5rem 1.2rem; border-radius: 8px; cursor: pointer; font-size: 0.875rem; font-weight: 600; margin-bottom: 1.5rem; }
+    .refresh-btn:hover { background: #2563eb; }
+    .overall { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 1.2rem 1.5rem; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 1rem; }
+    .overall-label { font-size: 1.1rem; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <h1>🩺 Health Checks</h1>
+  <p class="subtitle">Monitoring Dashboard API — real-time service status</p>
+
+  <button class="refresh-btn" onclick="checkHealth()">↻ Refresh</button>
+
+  <div class="overall" id="overall">
+    <div class="dot loading" id="overall-dot"></div>
+    <span class="overall-label" id="overall-label">Checking...</span>
+    <span class="status-badge badge-loading" id="overall-badge">LOADING</span>
+  </div>
+
+  <div id="checks"></div>
+  <div class="last-checked" id="last-checked"></div>
+
+  <script>
+    async function checkHealth() {
+      const overallDot   = document.getElementById('overall-dot');
+      const overallLabel = document.getElementById('overall-label');
+      const overallBadge = document.getElementById('overall-badge');
+      const checksDiv    = document.getElementById('checks');
+      const lastChecked  = document.getElementById('last-checked');
+
+      overallDot.className   = 'dot loading';
+      overallBadge.className = 'status-badge badge-loading';
+      overallBadge.textContent = 'LOADING';
+      overallLabel.textContent = 'Checking...';
+
+      try {
+        const res  = await fetch('/health');
+        const data = await res.json();
+        const healthy = data.status === 'Healthy';
+
+        overallDot.className   = `dot ${healthy ? 'healthy' : 'unhealthy'}`;
+        overallLabel.textContent = `Overall: ${data.status}`;
+        overallBadge.className = `status-badge ${healthy ? 'badge-healthy' : 'badge-unhealthy'}`;
+        overallBadge.textContent = data.status?.toUpperCase();
+
+        // Build individual checks if available
+        let html = '';
+        if (data.entries) {
+          for (const [name, entry] of Object.entries(data.entries)) {
+            const ok = entry.status === 'Healthy';
+            html += `
+              <div class="card">
+                <div class="dot ${ok ? 'healthy' : 'unhealthy'}"></div>
+                <div>
+                  <div class="label">${name}</div>
+                  <div class="detail">${entry.description || (ok ? 'Responding normally' : 'Check failed')}</div>
+                </div>
+                <span class="status-badge ${ok ? 'badge-healthy' : 'badge-unhealthy'}">${entry.status}</span>
+              </div>`;
+          }
+        } else {
+          html = `
+            <div class="card">
+              <div class="dot ${healthy ? 'healthy' : 'unhealthy'}"></div>
+              <div>
+                <div class="label">API Service</div>
+                <div class="detail">Application is running</div>
+              </div>
+              <span class="status-badge ${healthy ? 'badge-healthy' : 'badge-unhealthy'}">${data.status}</span>
+            </div>`;
+        }
+
+        checksDiv.innerHTML = html;
+        lastChecked.textContent = `Last checked: ${new Date().toLocaleTimeString()}`;
+
+      } catch (e) {
+        overallDot.className   = 'dot unhealthy';
+        overallLabel.textContent = 'Overall: Unhealthy';
+        overallBadge.className = 'status-badge badge-unhealthy';
+        overallBadge.textContent = 'UNHEALTHY';
+        checksDiv.innerHTML = `<div class="card"><div class="dot unhealthy"></div><div><div class="label">API Service</div><div class="detail">${e.message}</div></div><span class="status-badge badge-unhealthy">UNHEALTHY</span></div>`;
+      }
+    }
+
+    checkHealth();
+    setInterval(checkHealth, 30000); // auto-refresh every 30s
+  </script>
+</body>
+</html>
